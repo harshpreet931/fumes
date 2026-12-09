@@ -5,8 +5,14 @@ on:
   pull_request:
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
+      - name: Select newest Xcode
+        run: |
+          XCODE=$(ls -d /Applications/Xcode_*.app | grep -viE 'beta|release_candidate' | sort -V | tail -1)
+          sudo xcode-select -s "$XCODE"
+          echo "Using $XCODE"
+          swift --version
       - name: Build universal app
         run: ./build.sh

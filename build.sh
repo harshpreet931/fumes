@@ -17,8 +17,16 @@ if [[ " $* " == *" --native "* ]]; then
   swift build "${FLAGS[@]}"
   BIN=.build/release/$NAME
 else
-  swift build "${FLAGS[@]}" --arch arm64 --arch x86_64
-  BIN=.build/apple/Products/Release/$NAME
+  # One native build per architecture, then lipo. Passing both --arch flags to
+  # a single swift build switches to XCBuild, which breaks on some Xcode versions.
+  SLICES=()
+  for ARCH in arm64 x86_64; do
+    swift build "${FLAGS[@]}" --arch "$ARCH"
+    SLICES+=("$(swift build "${FLAGS[@]}" --arch "$ARCH" --show-bin-path)/$NAME")
+  done
+  BIN=.build/universal/$NAME
+  mkdir -p "${BIN:h}"
+  lipo -create "${SLICES[@]}" -output "$BIN"
 fi
 
 APP=dist/$NAME.app

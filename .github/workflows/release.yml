@@ -1,0 +1,21 @@
+name: Release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: VERSION="${GITHUB_REF_NAME#v}" ./build.sh --zip
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          SHA=$(shasum -a 256 dist/Fumes.zip | cut -d' ' -f1)
+          gh release create "$GITHUB_REF_NAME" dist/Fumes.zip \
+            --title "$GITHUB_REF_NAME" --generate-notes \
+            --notes "SHA-256: \`$SHA\`"

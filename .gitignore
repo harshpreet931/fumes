@@ -1,0 +1,13 @@
+.build/
+.swiftpm/
+dist/
+*.xcodeproj
+xcuserdata/
+DerivedData/
+.DS_Store
+*.dSYM
+.vscode/
+LAUNCH_PLAN.md
+BRAND_PROMPTS.md
+VISUALS/
+docs/brand/source/

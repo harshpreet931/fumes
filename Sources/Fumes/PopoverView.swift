@@ -22,6 +22,7 @@ struct PopoverView: View {
             content(now: animate ? ctx.date : .now)
         }
         .frame(width: 292)
+        .font(.paper(13))
         .onAppear {
             seed()
             store.popoverOpen = true
@@ -54,7 +55,7 @@ struct PopoverView: View {
                         Text(opus.current(now: now) / 100, format: .percent.precision(.fractionLength(0)))
                             .monospacedDigit()
                     }
-                    .font(.system(size: 11))
+                    .font(.paper(11))
                     .foregroundStyle(.secondary)
                     .padding(.top, 12)
                 }
@@ -86,7 +87,7 @@ struct PopoverView: View {
             }
             IconButton(symbol: "power", help: "Quit") { NSApp.terminate(nil) }
         }
-        .font(.system(size: 11))
+        .font(.paper(11))
         .padding(.top, 8)
         .overlay(alignment: .top) {
             Rectangle().fill(.separator).frame(height: 0.5)
@@ -149,14 +150,14 @@ struct LimitRow: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline, spacing: 0) {
                 Text(title)
-                    .font(.system(size: 13, weight: .medium))
+                    .font(.paper(13, .medium))
                 Spacer(minLength: 8)
                 (Text("\(Int(shown.rounded()))")
-                    .font(.system(size: 28, weight: .semibold))
+                    .font(.paper(28, .semibold))
                     .tracking(-0.7)
                     .foregroundStyle(tint)
                  + Text("%")
-                    .font(.system(size: 14, weight: .medium))
+                    .font(.paper(14, .medium))
                     .foregroundStyle(.secondary))
                     .contentTransition(.numericText(value: shown))
             }
@@ -180,7 +181,7 @@ struct LimitRow: View {
                     .lineLimit(1)
                     .layoutPriority(1)
             }
-            .font(.system(size: 11))
+            .font(.paper(11))
             .monospacedDigit()
             .foregroundStyle(.secondary)
             .padding(.top, 8)
@@ -285,7 +286,7 @@ struct EmptyState: View {
                 .font(.system(size: 20, weight: .regular))
                 .foregroundStyle(.secondary)
             Text(error.localizedDescription)
-                .font(.system(size: 13, weight: .medium))
+                .font(.paper(13, .medium))
                 .fixedSize(horizontal: false, vertical: true)
             Button("Try again", action: retry)
                 .controlSize(.small)

@@ -8,10 +8,21 @@
   <img src="docs/brand/icon/app-icon-256.png" width="128" height="128" alt="Fumes app icon: a glass orb with an ember waterline">
 </p>
 
-<h1 align="center">Fumes</h1>
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/wordmark/fumes-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="docs/brand/wordmark/fumes-light.svg">
+    <img src="docs/brand/wordmark/fumes-light.svg" width="240" alt="Fumes">
+  </picture>
+</h1>
 
 <p align="center">
-  <b>Know before you're running on fumes.</b><br>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/wordmark/tagline-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="docs/brand/wordmark/tagline-light.svg">
+    <img src="docs/brand/wordmark/tagline-light.svg" width="330" alt="Know before you're running on fumes.">
+  </picture>
+  <br><br>
   A menu bar meter for your Claude session and weekly limits, and the time you'll run out.
 </p>
 
@@ -169,7 +180,7 @@ System Settings → General → Login Items → add Fumes.
 
 ## Contributing
 
-Issues and PRs welcome. The whole app is five files in `Sources/Fumes/`:
+Issues and PRs welcome. The whole app is six files in `Sources/Fumes/`:
 
 | File | What |
 |---|---|
@@ -178,9 +189,12 @@ Issues and PRs welcome. The whole app is five files in `Sources/Fumes/`:
 | `PopoverView.swift` | The popover UI |
 | `App.swift` | Menu bar item and glyphs |
 | `Theme.swift` | Threshold colours |
+| `Fonts.swift` | Paper Mono registration and helpers |
 
 `./build.sh --native` for a fast local build. `--snapshot out.png` renders the popover with demo data; `--glyphs out.png` renders every glyph.
 
 ## License
 
 [MIT](LICENSE). Not affiliated with or endorsed by Anthropic. "Claude" is a trademark of Anthropic, PBC.
+
+Set in [Paper Mono](https://github.com/paper-design/paper-mono), licensed under the [SIL Open Font License 1.1](Resources/Fonts/OFL.txt).

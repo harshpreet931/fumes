@@ -6,6 +6,7 @@ struct FumesApp: App {
     @State private var store = UsageStore()
 
     init() {
+        PaperMono.register()
         GlyphStyle.migrateLegacyPreference()
         // `Fumes --snapshot out.png` renders the popover (with demo data) for design review.
         let args = CommandLine.arguments
@@ -85,9 +86,9 @@ enum StatusIcon {
         let lead = (w >= 0.9 && w > s) ? w : s
         let critical = max(s, w) >= 0.9
         let text = usage.map { _ in "\(Int(min(lead * 100, 100).rounded()))%" } ?? "–"
-        let font = NSFont.monospacedDigitSystemFont(ofSize: 13, weight: .regular)
+        let font = PaperMono.nsFont(13)
         // Hug the actual text: no reserved slot, so never dead space on the right.
-        // (Tabular digits keep same-length numbers from jiggling.)
+        // (Paper Mono is monospaced, so same-length numbers never jiggle.)
         let textW = showText ? ceil(NSAttributedString(string: text, attributes: [.font: font]).size().width) : 0
         let glyphW: CGFloat = 16, gap: CGFloat = showText ? 3.5 : 0
         let size = NSSize(width: glyphW + gap + textW, height: 18)
@@ -204,7 +205,7 @@ enum Glyph {
         let view = VStack(alignment: .leading, spacing: 14) {
             ForEach(GlyphStyle.allCases, id: \.self) { st in
                 HStack(spacing: 18) {
-                    Text(st.rawValue).font(.system(size: 13, weight: .semibold)).frame(width: 80, alignment: .leading)
+                    Text(st.rawValue).font(.paper(13, .semibold)).frame(width: 80, alignment: .leading)
                     ForEach(0..<cases.count, id: \.self) { i in
                         let img = StatusIcon.make(usage: u(cases[i]), stale: false, style: st)
                         HStack(spacing: 10) {

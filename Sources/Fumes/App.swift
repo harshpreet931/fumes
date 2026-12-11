@@ -22,8 +22,12 @@ struct FumesApp: App {
             Task.detached {
                 do {
                     let u = try await UsageService.fetch()
-                    print("5h: \(u.session.utilization)%  resets \(u.session.resetsAt.map { "\($0)" } ?? "-")")
-                    print("7d: \(u.weekly.utilization)%  resets \(u.weekly.resetsAt.map { "\($0)" } ?? "-")")
+                    func line(_ label: String, _ w: Window) {
+                        print("\(label): \(w.utilization)%  resets \(w.resetsAt.map { "\($0)" } ?? "-")")
+                    }
+                    if let s = u.session { line("5h", s) } else { print("5h: no session limit on this plan") }
+                    line("7d", u.weekly)
+                    for l in u.scoped { line("7d \(l.name)", l.window) }
                 } catch { print("error: \(error.localizedDescription)") }
                 exit(0)
             }
@@ -43,7 +47,8 @@ struct FumesApp: App {
 
 /// Hourglass (session draining) + one percent, drawn as a template
 /// image so the menu bar tints it. Fixed width so neighbours never shift.
-/// Shows the session, or the week if that is the one at 90%+; red only at 90%+; dims when stale.
+/// Shows the session, or the week if that is the one at 90%+ (or the plan has no
+/// session limit); red only at 90%+; dims when stale.
 struct StatusLabel: View {
     var usage: Usage?
     var stale = false
@@ -75,14 +80,17 @@ enum GlyphStyle: String, CaseIterable {
 enum StatusIcon {
     static func spoken(_ u: Usage?) -> String {
         guard let u else { return "Fumes" }
-        return "Fumes: session \(Int(u.session.current().rounded())) percent, week \(Int(u.weekly.current().rounded())) percent"
+        let week = "week \(Int(u.weekly.current().rounded())) percent"
+        guard let s = u.session else { return "Fumes: " + week }
+        return "Fumes: session \(Int(s.current().rounded())) percent, " + week
     }
 
     static func make(usage: Usage?, stale: Bool, style: GlyphStyle = .preferred, showText: Bool = true) -> NSImage {
-        let s = (usage?.session.current() ?? 0) / 100
+        // No session limit (Ultra): the vessel and the number track the week instead.
+        let s = (usage?.primary.current() ?? 0) / 100
         let w = (usage?.weekly.current() ?? 0) / 100
-        let pace = usage?.session.elapsed()
-        // Number matches the hourglass (session), unless the week is the one about to bite.
+        let pace = usage?.primary.elapsed()
+        // Number matches the vessel (session), unless the week is the one about to bite.
         let lead = (w >= 0.9 && w > s) ? w : s
         let critical = max(s, w) >= 0.9
         let text = usage.map { _ in "\(Int(min(lead * 100, 100).rounded()))%" } ?? "–"
@@ -200,7 +208,7 @@ enum Glyph {
         func u(_ c: (Double, Double, Double)) -> Usage {
             Usage(session: Window(utilization: c.0 * 100, resetsAt: .now.addingTimeInterval(5 * 3600 * (1 - c.2)), length: 5 * 3600),
                   weekly: Window(utilization: c.1 * 100, resetsAt: .now.addingTimeInterval(86400), length: 7 * 86400),
-                  weeklyOpus: nil, fetchedAt: .now)
+                  fetchedAt: .now)
         }
         let view = VStack(alignment: .leading, spacing: 14) {
             ForEach(GlyphStyle.allCases, id: \.self) { st in
@@ -229,8 +237,9 @@ enum Glyph {
 
 /// `--snapshot out.png`: light and dark renders side by side, with demo data.
 @MainActor enum Snapshot {
+    /// Honors `FUMES_DEMO=ultra` etc. to pick the demo variant.
     static func write(to path: String) {
-        let store = UsageStore(demo: true)
+        let store = UsageStore(demo: ProcessInfo.processInfo.environment["FUMES_DEMO"] ?? "default")
         func panel(_ scheme: ColorScheme) -> some View {
             VStack(spacing: 10) {
                 Image(nsImage: StatusIcon.make(usage: store.usage, stale: false))

@@ -38,9 +38,11 @@ final class UsageStore {
     private let minGap: TimeInterval = 15
     private var interval: TimeInterval { popoverOpen ? 30 : 120 }
 
-    init(demo: Bool = ProcessInfo.processInfo.environment["FUMES_DEMO"] != nil) {
-        self.demo = demo
-        if demo { usage = Self.demoUsage(); return }
+    /// `FUMES_DEMO=1` (or any value) shows canned numbers; `FUMES_DEMO=ultra` and
+    /// `FUMES_DEMO=fable` pick the variants in `demoUsage(_:)`.
+    init(demo variant: String? = ProcessInfo.processInfo.environment["FUMES_DEMO"]) {
+        self.demo = variant != nil
+        if let variant { usage = Self.demoUsage(variant); return }
 
         watcher = ActivityWatcher { [weak self] in
             Task { @MainActor in self?.activity() }
@@ -115,13 +117,33 @@ final class UsageStore {
         }
     }
 
-    private static func demoUsage() -> Usage {
-        Usage(
-            session: Window(utilization: 63, resetsAt: .now.addingTimeInterval(2 * 3600 + 14 * 60), length: 5 * 3600),
-            weekly: Window(utilization: 41, resetsAt: .now.addingTimeInterval(3 * 86400 + 5 * 3600), length: 7 * 86400),
-            weeklyOpus: nil,
-            fetchedAt: .now
-        )
+    static func demoUsage(_ variant: String) -> Usage {
+        let week: TimeInterval = 7 * 86400
+        let session = Window(utilization: 63, resetsAt: .now.addingTimeInterval(2 * 3600 + 14 * 60), length: 5 * 3600)
+        switch variant.lowercased() {
+        case "ultra":
+            // No rolling 5-hour limit; the week leads and is running hot.
+            return Usage(
+                session: nil,
+                weekly: Window(utilization: 72, resetsAt: .now.addingTimeInterval(3 * 86400 + 5 * 3600), length: week),
+                scoped: [ScopedLimit(name: "Fable", window: Window(utilization: 34, resetsAt: .now.addingTimeInterval(3 * 86400 + 5 * 3600), length: week))],
+                fetchedAt: .now
+            )
+        case "fable", "max":
+            return Usage(
+                session: session,
+                weekly: Window(utilization: 41, resetsAt: .now.addingTimeInterval(3 * 86400 + 5 * 3600), length: week),
+                scoped: [ScopedLimit(name: "Fable", window: Window(utilization: 18, resetsAt: .now.addingTimeInterval(3 * 86400 + 5 * 3600), length: week)),
+                         ScopedLimit(name: "Opus", window: Window(utilization: 7, resetsAt: .now.addingTimeInterval(3 * 86400 + 5 * 3600), length: week))],
+                fetchedAt: .now
+            )
+        default:
+            return Usage(
+                session: session,
+                weekly: Window(utilization: 41, resetsAt: .now.addingTimeInterval(3 * 86400 + 5 * 3600), length: week),
+                fetchedAt: .now
+            )
+        }
     }
 }
 

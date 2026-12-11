@@ -1,7 +1,6 @@
 cask "fumes" do
   version "0.1.0"
-  # Replace with the real checksum of this version's Fumes.zip:
-  #   shasum -a 256 Fumes.zip   (or run packaging/homebrew/update-cask.sh)
+  # Bump with packaging/homebrew/update-cask.sh from the fumes repo.
   sha256 "0000000000000000000000000000000000000000000000000000000000000000"
 
   url "https://github.com/harshpreet931/fumes/releases/download/v#{version}/Fumes.zip"
@@ -20,12 +19,16 @@ cask "fumes" do
 
   uninstall quit: "com.harshpreet931.fumes"
 
-  zap trash: "~/Library/Preferences/com.harshpreet931.fumes.plist"
+  zap trash: [
+    "~/Library/Caches/com.harshpreet931.fumes",
+    "~/Library/HTTPStorages/com.harshpreet931.fumes",
+    "~/Library/Preferences/com.harshpreet931.fumes.plist",
+  ]
 
   caveats <<~EOS
     Fumes is ad-hoc signed but not notarized, so macOS blocks the first launch.
     To allow it:
-      1. Open Fumes once (it will be blocked), then
+      1. Open Fumes once (macOS will refuse to open it), then
       2. Go to System Settings > Privacy & Security and click "Open Anyway".
     You may need to repeat this after an upgrade.
   EOS

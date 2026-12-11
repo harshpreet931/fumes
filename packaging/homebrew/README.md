@@ -73,6 +73,6 @@ packaging/homebrew/update-cask.sh 0.2.0 ../homebrew-tap/Casks/fumes.rb
 
 ## Gatekeeper and quarantine
 
-Fumes is ad-hoc signed and **not notarized**. Homebrew marks everything it downloads as quarantined. Because of that, macOS blocks the first launch until the user clicks **System Settings > Privacy & Security > Open Anyway**. The cask's `caveats` explain this step.
+Fumes is ad-hoc signed and **not notarized**. Homebrew marks everything it downloads as quarantined. Because of that, macOS blocks the first launch until the user clicks **System Settings > Privacy & Security > Open Anyway**. On macOS 15 and later, right-click > Open no longer bypasses this, so that is the only path short of removing the quarantine attribute by hand. The cask's `caveats` explain this step.
 
 The cask deliberately does **not** strip the quarantine attribute in a `postflight`. Homebrew removed `--no-quarantine` because it "does not wish to easily provide circumvention to macOS security features". Homebrew 7 also deprecates Ruby `*flight` blocks; third-party taps can keep using them only until 11 Dec 2027. A tap that quietly bypasses Gatekeeper would work against both of those decisions. To remove the first-launch prompt, the real fix is to notarize the app with a Developer ID.

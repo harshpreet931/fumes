@@ -19,11 +19,23 @@ struct Window: Equatable, Sendable {
     }
 }
 
+/// A weekly cap on one model (Fable, Opus, Sonnet...), on top of the overall week.
+struct ScopedLimit: Equatable, Sendable {
+    var name: String          // "Fable"
+    var window: Window
+}
+
 struct Usage: Equatable, Sendable {
-    var session: Window
+    /// Rolling 5-hour window. nil on plans without one (Ultra).
+    var session: Window?
     var weekly: Window
-    var weeklyOpus: Window?
+    /// Extra per-model weekly caps, in the order the API lists them.
+    var scoped: [ScopedLimit] = []
     var fetchedAt: Date
+
+    /// The window that leads the menu bar and the popover: the session when
+    /// the plan has one, otherwise the week.
+    var primary: Window { session ?? weekly }
 }
 
 enum UsageError: LocalizedError, Equatable {
@@ -113,13 +125,6 @@ enum UsageService {
 
     // MARK: Fetch
 
-    private struct RawWindow: Decodable { let utilization: Double?; let resets_at: String? }
-    private struct Raw: Decodable {
-        let five_hour: RawWindow?
-        let seven_day: RawWindow?
-        let seven_day_opus: RawWindow?
-    }
-
     static func fetch() async throws -> Usage {
         do { return try await attempt(freshToken: false) }
         catch UsageError.expired {
@@ -142,17 +147,79 @@ enum UsageService {
         let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
         if code == 401 { throw UsageError.expired }
         guard code == 200 else { throw UsageError.http(code) }
-        guard let raw = try? JSONDecoder().decode(Raw.self, from: data) else { throw UsageError.decode }
+        guard let usage = decode(data) else { throw UsageError.decode }
+        return usage
+    }
 
-        func win(_ r: RawWindow?, _ len: TimeInterval) -> Window {
-            Window(utilization: r?.utilization ?? 0, resetsAt: parseDate(r?.resets_at), length: len)
+    // MARK: Decode
+    // Hand-rolled over JSONSerialization so new or renamed keys never break us.
+    // Shape seen Dec 2026: `five_hour`, `seven_day`, `seven_day_<x>` windows
+    // ({utilization, resets_at, ...} or null), plus a `limits` array where
+    // per-model weekly caps appear as {kind: "weekly_scoped", percent,
+    // resets_at, scope: {model: {display_name}}}.
+
+    private static let week: TimeInterval = 7 * 86400
+    private static let fiveHours: TimeInterval = 5 * 3600
+
+    /// `seven_day_*` keys that are not per-model caps (surfaces, internal codenames).
+    private static let nonModelKeys: Set<String> = ["oauth_apps", "cowork", "omelette", "breakdown"]
+
+    static func decode(_ data: Data, now: Date = .now) -> Usage? {
+        guard let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return nil }
+        let limits = (root["limits"] as? [[String: Any]]) ?? []
+
+        func window(_ v: Any?, _ len: TimeInterval) -> Window? {
+            guard let d = v as? [String: Any], let u = number(d["utilization"]) else { return nil }
+            return Window(utilization: u, resetsAt: parseDate(d["resets_at"] as? String), length: len)
         }
-        return Usage(
-            session: win(raw.five_hour, 5 * 3600),
-            weekly: win(raw.seven_day, 7 * 86400),
-            weeklyOpus: raw.seven_day_opus?.utilization.map { _ in win(raw.seven_day_opus, 7 * 86400) },
-            fetchedAt: .now
-        )
+        func limitWindow(_ l: [String: Any], _ len: TimeInterval) -> Window? {
+            guard let p = number(l["percent"]) ?? number(l["percent_precise"]) else { return nil }
+            return Window(utilization: p, resetsAt: parseDate(l["resets_at"] as? String), length: len)
+        }
+
+        let session = window(root["five_hour"], fiveHours)
+            ?? limits.first { $0["kind"] as? String == "session" }.flatMap { limitWindow($0, fiveHours) }
+        let weekly = window(root["seven_day"], week)
+            ?? limits.first { $0["kind"] as? String == "weekly_all" }.flatMap { limitWindow($0, week) }
+        guard session != nil || weekly != nil else { return nil }
+
+        var scoped: [ScopedLimit] = []
+        func add(_ name: String, _ w: Window) {
+            guard !scoped.contains(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) else { return }
+            scoped.append(ScopedLimit(name: name, window: w))
+        }
+        // 1. The `limits` array: this is where Fable shows up today.
+        for l in limits where l["kind"] as? String == "weekly_scoped" {
+            let scope = l["scope"] as? [String: Any]
+            let name = ((scope?["model"] as? [String: Any])?["display_name"] as? String)
+                ?? ((scope?["surface"] as? [String: Any])?["display_name"] as? String)
+            if let name, !name.isEmpty, let w = limitWindow(l, week) { add(name, w) }
+        }
+        // 2. Legacy top-level `seven_day_<model>` windows (seven_day_opus, seven_day_sonnet, ...).
+        for key in root.keys.sorted() where key.hasPrefix("seven_day_") {
+            let suffix = String(key.dropFirst("seven_day_".count))
+            guard !nonModelKeys.contains(suffix), let w = window(root[key], week) else { continue }
+            // Same cap as a `limits` entry under a fuller name ("sonnet" vs "Sonnet 4.5"): skip.
+            let name = displayName(suffix)
+            let family = { (s: String) in s.split(separator: " ").first?.lowercased() }
+            guard !scoped.contains(where: { family($0.name) == family(name) }) else { continue }
+            add(name, w)
+        }
+
+        return Usage(session: session,
+                     weekly: weekly ?? Window(utilization: 0, resetsAt: nil, length: week),
+                     scoped: scoped, fetchedAt: now)
+    }
+
+    private static func number(_ v: Any?) -> Double? {
+        // NSNumber bridges to Bool for 0/1, so check the CF type instead of `is Bool`.
+        guard let n = v as? NSNumber, CFGetTypeID(n) != CFBooleanGetTypeID() else { return nil }
+        return n.doubleValue
+    }
+
+    /// "opus" -> "Opus", "sonnet_4" -> "Sonnet 4".
+    static func displayName(_ key: String) -> String {
+        key.split(separator: "_").map { $0.prefix(1).uppercased() + $0.dropFirst() }.joined(separator: " ")
     }
 
     private static func parseDate(_ s: String?) -> Date? {

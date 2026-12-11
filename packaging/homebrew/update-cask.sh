@@ -2,13 +2,22 @@
 # Point the Fumes cask at a release: download its Fumes.zip, hash it, and
 # rewrite the `version` and `sha256` lines in place.
 #
+# If the GitHub CLI is installed, the zip's build provenance attestation is
+# verified first (set FUMES_SKIP_VERIFY=1 to skip that).
+#
 # Usage: update-cask.sh <version> <path/to/fumes.rb>
 #   e.g. update-cask.sh 0.2.0 ../homebrew-tap/Casks/fumes.rb
 #        update-cask.sh v0.2.0 Casks/fumes.rb      (leading "v" is fine)
 set -euo pipefail
 
+usage() { echo "usage: $0 <version> <path/to/fumes.rb>" >&2; }
+
+if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
+  usage
+  exit 0
+fi
 if [[ $# -ne 2 ]]; then
-  echo "usage: $0 <version> <path/to/fumes.rb>" >&2
+  usage
   exit 64
 fi
 
@@ -31,6 +40,15 @@ trap 'rm -rf "$tmp"' EXIT
 
 echo "Downloading $url"
 curl --fail --location --silent --show-error --retry 3 --output "$tmp/Fumes.zip" "$url"
+
+if [[ "${FUMES_SKIP_VERIFY:-0}" != "1" ]]; then
+  if command -v gh >/dev/null 2>&1; then
+    echo "Verifying build provenance"
+    gh attestation verify "$tmp/Fumes.zip" -R "$repo" >/dev/null
+  else
+    echo "warning: gh not found, skipping attestation check" >&2
+  fi
+fi
 
 sha="$(shasum -a 256 "$tmp/Fumes.zip" | cut -d' ' -f1)"
 

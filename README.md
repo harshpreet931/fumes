@@ -48,13 +48,13 @@
   <img src="docs/preview.png" width="760" alt="The Fumes popover in light and dark mode, showing session and weekly usage with a pace line">
 </p>
 
-A tiny, native menu bar app for Claude Pro & Max. It shows the same numbers as Claude Code's `/usage` (your 5-hour session and your weekly limit) and tells you whether you're on pace or about to hit the wall.
+A tiny, native menu bar app for Claude Pro, Max and Ultra plans. It shows the same numbers as Claude Code's `/usage` (your 5-hour session and your weekly limit) and tells you whether you're on pace or about to hit the wall.
 
 - **Glanceable.** A circle that fills like a glass, plus the percent. Turns red at 90%.
 - **Pace, not just percent.** "On pace", "13% under pace", or **"Runs out ~20:45"** when you're burning faster than the window allows.
-- **Actually current.** Refreshes seconds after Claude Code does something, when you open it, every 2 min in the background, and on wake.
-- **Native and light.** SwiftUI, system materials, light and dark mode. ~300 KB, ~18 MB RAM, 0% idle CPU. No Electron, no dependencies.
-- **Private.** Talks only to `api.anthropic.com`. No analytics, no accounts, no servers.
+- **Actually current.** Refreshes a few seconds after Claude Code writes to disk (at most every 30 s while it's busy), when you open it, every 2 min in the background, and on wake.
+- **Native and light.** SwiftUI, system materials, light and dark mode. ~2.3 MB app (1.8 MB download, most of it the bundled font and icon), ~17 MB memory, ~0% CPU between refreshes. No Electron, no dependencies.
+- **Private.** Makes one kind of request, to `api.anthropic.com/api/oauth/usage`. No model calls, no analytics, no accounts, no servers of its own.
 
 <table>
   <tr>
@@ -84,9 +84,9 @@ There are plenty of usage trackers. This one is deliberately small.
 | | |
 |---|---|
 | **Tells you *when*, not just *how much*** | Projects when you'll hit the limit at your current pace |
-| **Updates when you work** | Refreshes off Claude Code activity instead of polling blindly; recovers after sleep |
+| **Updates when you work** | Refreshes off Claude Code activity, with a slow 2 min timer as a fallback; recovers after sleep |
 | **Claude only** | No multi-provider dashboard, no browser cookies, no cost tracking |
-| **Tiny** | ~300 KB app, ~18 MB RAM, 0% idle CPU, zero dependencies, ~900 lines of Swift |
+| **Small** | ~2.3 MB universal app, ~17 MB memory, zero dependencies, ~1,100 lines of Swift |
 
 Want every AI provider in one place? Use [CodexBar](https://github.com/steipete/CodexBar). Want Claude limits and nothing else? This is for you.
 
@@ -102,10 +102,10 @@ The cask installs the latest GitHub release.
 
 **Or download** `Fumes.zip` from the [latest release](../../releases/latest), unzip, and drag `Fumes.app` to Applications.
 
-Requires macOS 15 or later and [Claude Code](https://docs.claude.com/en/docs/claude-code) signed in with a Claude Pro or Max account.
+Requires macOS 15 or later and [Claude Code](https://docs.claude.com/en/docs/claude-code) signed in with a Claude Pro, Max or Ultra account.
 
 > [!NOTE]
-> The app isn't notarized yet, so macOS blocks the first launch. Open it once, then go to **System Settings → Privacy & Security → Open Anyway**. (macOS 15+ no longer allows right-click → Open.) If you've read the source and trust the build, you can instead run:
+> The app isn't notarized yet, so macOS blocks the first launch. Open it once, then go to **System Settings > Privacy & Security** and click **Open Anyway** next to the message about Fumes. (On macOS 15 and later, right-click > Open no longer bypasses this.) If you've read the source and trust the build, you can instead run:
 >
 > ```sh
 > xattr -dr com.apple.quarantine /Applications/Fumes.app
@@ -113,7 +113,7 @@ Requires macOS 15 or later and [Claude Code](https://docs.claude.com/en/docs/cla
 
 ### Build from source
 
-Xcode 16+ / Swift 6:
+Needs Xcode 16 or later (Swift 6). `build.sh` builds both architectures and assembles the app bundle:
 
 ```sh
 git clone https://github.com/harshpreet931/fumes && cd fumes
@@ -131,26 +131,26 @@ open dist/Fumes.app
 
 Everything it touches, exhaustively:
 
-- **Reads** the keychain item `Claude Code-credentials` (or `~/.claude/.credentials.json`): [`UsageService.swift`](Sources/Fumes/UsageService.swift)
-- **Sends** that token to exactly one URL, `https://api.anthropic.com/api/oauth/usage`, and nowhere else
-- **Watches** the *names* of changed files under `~/.claude/projects` to know when to refresh, never their contents: [`UsageStore.swift`](Sources/Fumes/UsageStore.swift)
-- **Never** refreshes, stores, logs, or writes the token; makes no model calls; has no analytics or telemetry
+- **Reads** Claude Code's OAuth token from the keychain item `Claude Code-credentials` via `/usr/bin/security`, or from `~/.claude/.credentials.json` if that fails: [`UsageService.swift`](Sources/Fumes/UsageService.swift)
+- **Sends** that token to exactly one URL, `https://api.anthropic.com/api/oauth/usage` (the data behind `/usage`), and nowhere else
+- **Watches** `~/.claude/projects` with FSEvents only to learn *that* something changed, so it knows when to refresh. It never opens or reads those files: [`UsageStore.swift`](Sources/Fumes/UsageStore.swift)
+- **Never** refreshes, writes to disk, logs, or sends the token anywhere else; makes no model calls; has no analytics or telemetry
 
 ## How it works
 
-1. Reads the OAuth token Claude Code already keeps in your login keychain (`Claude Code-credentials`) via `/usr/bin/security`, the same way you could from Terminal. Falls back to `~/.claude/.credentials.json`.
+1. Reads the OAuth token Claude Code already keeps in your login keychain (`Claude Code-credentials`) via `/usr/bin/security`, the same way you could from Terminal. Falls back to `~/.claude/.credentials.json`. `CLAUDE_CONFIG_DIR` is respected.
 2. Calls `GET https://api.anthropic.com/api/oauth/usage`, the endpoint behind `/usage`.
 3. Shows the result. That's it.
 
-It is **read-only**: it never refreshes, writes, or sends your token anywhere else. The token lives in memory only, and requests use an ephemeral session with no disk cache. If the token has expired, open Claude Code once and it renews itself.
+It is **read-only**: it never refreshes, writes, or sends your token anywhere else. The token is held in memory only (until it expires), and requests use an ephemeral session with no disk cache. If the token has expired, open Claude Code once and it renews itself.
 
-**Fresh without spamming the API.** The app watches `~/.claude/projects` with FSEvents (zero cost when idle) and refetches a few seconds after Claude Code writes, at most every 30 s while busy. It also fetches:
+**Fresh without spamming the API.** It does poll, gently. The app watches `~/.claude/projects` with FSEvents (no CPU cost while nothing changes) and refetches a few seconds after Claude Code writes, at most every 30 s while busy. It also fetches:
 
 - when you open the popover, then every 30 s while it's open
-- every 2 min in the background, to catch claude.ai and desktop usage
+- every 2 min in the background as a fallback, to catch claude.ai and desktop usage
 - on wake
 
-It never fetches more than once per 15 s and backs off on rate limits.
+Apart from launch and wake, it never fetches more than once per 15 s, and it backs off exponentially (up to 15 min) on rate limits.
 
 ## Options
 
@@ -167,13 +167,16 @@ defaults write com.harshpreet931.fumes glyph ring
 ## FAQ
 
 **Does it work with an API key or Console account?**<br>
-No. Usage limits only exist for Claude Pro/Max subscriptions signed in through Claude Code.
+No. Usage limits only exist for Claude Pro, Max and Ultra subscriptions signed in through Claude Code.
+
+**Which limits does it show?**<br>
+Your 5-hour session and your weekly limit. Ultra has no 5-hour session limit, so on Ultra Fumes shows the weekly limit instead. Model-specific weekly limits (for example Opus or Fable) appear as extra rows when your plan has them.
 
 **Is the usage endpoint official?**<br>
 It's what Claude Code itself uses, but it isn't documented and could change. If it does, the app shows an error until it's updated.
 
 **Launch at login?**<br>
-System Settings → General → Login Items → add Fumes.
+System Settings > General > Login Items, then add Fumes.
 
 **Can I check from the command line?**<br>
 `/Applications/Fumes.app/Contents/MacOS/Fumes --check` prints your current numbers.
@@ -195,6 +198,6 @@ Issues and PRs welcome. The whole app is six files in `Sources/Fumes/`:
 
 ## License
 
-[MIT](LICENSE). Not affiliated with or endorsed by Anthropic. "Claude" is a trademark of Anthropic, PBC.
+[MIT](LICENSE). Not affiliated with or endorsed by Anthropic. Claude is a trademark of Anthropic.
 
 Set in [Paper Mono](https://github.com/paper-design/paper-mono), licensed under the [SIL Open Font License 1.1](Resources/Fonts/OFL.txt).

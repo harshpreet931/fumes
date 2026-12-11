@@ -34,30 +34,34 @@ struct PopoverView: View {
     }
 
     private func seed() {
-        session = store.usage?.session.current()
+        session = store.usage?.session?.current()
         weekly = store.usage?.weekly.current()
     }
 
     @ViewBuilder private func content(now: Date) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             if let u = store.usage {
-                LimitRow(title: "Current session", window: u.session,
-                         shown: animate ? session ?? u.session.current(now: now) : u.session.current(now: now),
-                         kind: .session, now: now)
+                if let sw = u.session {
+                    LimitRow(title: "Current session", window: sw,
+                             shown: animate ? session ?? sw.current(now: now) : sw.current(now: now),
+                             kind: .session, now: now)
+                }
                 LimitRow(title: "This week", window: u.weekly,
                          shown: animate ? weekly ?? u.weekly.current(now: now) : u.weekly.current(now: now),
                          kind: .weekly, now: now)
-                    .padding(.top, 22)
-                if let opus = u.weeklyOpus {
-                    HStack {
-                        Text("Opus this week")
-                        Spacer()
-                        Text(opus.current(now: now) / 100, format: .percent.precision(.fractionLength(0)))
-                            .monospacedDigit()
+                    .padding(.top, u.session == nil ? 0 : 22)
+                if !u.scoped.isEmpty || u.session == nil {
+                    VStack(alignment: .leading, spacing: 6) {
+                        ForEach(u.scoped, id: \.name) { l in
+                            ScopedRow(limit: l, now: now)
+                        }
+                        if u.session == nil {
+                            Text("No 5-hour limit on your plan")
+                                .foregroundStyle(.tertiary)
+                        }
                     }
                     .font(.paper(11))
-                    .foregroundStyle(.secondary)
-                    .padding(.top, 12)
+                    .padding(.top, 14)
                 }
             } else if let e = store.error, !e.isTransient || store.usage == nil, !store.loading {
                 EmptyState(error: e) { store.refresh(force: true) }
@@ -193,8 +197,9 @@ struct LimitRow: View {
 
     private func clock(_ d: Date) -> String {
         let sameDay = Calendar.current.isDate(d, inSameDayAs: now)
-        return sameDay ? d.formatted(date: .omitted, time: .shortened)
-                       : d.formatted(.dateTime.weekday(.abbreviated).hour().minute())
+        let time = d.formatted(date: .omitted, time: .shortened)
+        // "Mon 20:44", no comma: weekly reset and weekly run-out share one line.
+        return sameDay ? time : d.formatted(.dateTime.weekday(.abbreviated)) + " " + time
     }
 
     private var resetText: String {
@@ -227,6 +232,29 @@ struct LimitRow: View {
                 Text("On pace")
             }
         }
+    }
+}
+
+// MARK: - Per-model weekly cap
+
+/// "Fable this week  34%": one quiet line under the week. Colour only past 70%.
+struct ScopedRow: View {
+    var limit: ScopedLimit
+    var now: Date
+
+    var body: some View {
+        let pct = limit.window.current(now: now)
+        HStack(spacing: 0) {
+            Text(limit.name + " this week")
+            Spacer(minLength: 8)
+            Text("\(Int(pct.rounded()))%")
+                .monospacedDigit()
+                .foregroundStyle(Theme.level(pct) == .calm ? AnyShapeStyle(.secondary) : AnyShapeStyle(Theme.fill(pct)))
+        }
+        .foregroundStyle(.secondary)
+        .lineLimit(1)
+        .help(limit.window.resetsAt.map { "Resets " + $0.formatted(.dateTime.weekday(.abbreviated).hour().minute()) } ?? "")
+        .accessibilityElement(children: .combine)
     }
 }
 

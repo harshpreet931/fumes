@@ -1,7 +1,7 @@
 cask "fumes" do
   version "0.1.0"
   # Bump with packaging/homebrew/update-cask.sh from the fumes repo.
-  sha256 "0000000000000000000000000000000000000000000000000000000000000000"
+  sha256 "56eb91d6cfb653bf38d2fd3ed91d556f0df5b486c0fd331afa899c51a421f747"
 
   url "https://github.com/harshpreet931/fumes/releases/download/v#{version}/Fumes.zip"
   name "Fumes"
